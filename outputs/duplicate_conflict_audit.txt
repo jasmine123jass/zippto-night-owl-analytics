@@ -1,0 +1,14 @@
+
+===== DUPLICATE CONFLICT AUDIT =====
+Repeated order IDs: 3702
+Groups with conflicting business fields: 0
+No business-field conflicts found.
+
+===== SOURCE COMBINATIONS =====
+source_system
+app                 1845
+app + legacy_pos    1547
+legacy_pos           310
+Name: count, dtype: int64
+
+===== AUDIT COMPLETED =====

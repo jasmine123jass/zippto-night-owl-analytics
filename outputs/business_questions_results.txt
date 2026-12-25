@@ -1,0 +1,69 @@
+
+Q1. DELIVERED ORDERS ALL WEEKS
+316981
+
+Q2. NET GMV BY CITY
+             gross_gmv    refunds      net_gmv
+city                                          
+Bengaluru  32768928.70  645156.96  32123771.74
+Mumbai     29750190.00  586162.51  29164027.49
+Gurugram   17351666.92  334294.26  17017372.66
+Hyderabad  17133019.82  317167.30  16815852.52
+
+Q3. NIGHT ORDER SHARE
+Night orders: 29343
+Total orders: 173726
+Night share %: 16.89
+
+Q4. AOV NIGHT VS DAY
+          orders          gmv     aov
+is_night                             
+False     144383  83063651.18  575.30
+True       29343  13940154.26  475.08
+
+Q5. ON-TIME DELIVERY %
+is_night
+False    66.58
+True     80.31
+Name: on_time, dtype: float64
+
+Q6. CONTRIBUTION MARGIN NIGHT VS DAY
+          orders  total_margin  margin_per_order
+is_night                                        
+False     144383   13699481.55             94.88
+True       29343    -714893.05            -24.36
+
+Q7. WORST CITY FOR NIGHT MARGIN
+           orders  total_margin  margin_per_order
+city                                             
+Hyderabad    5061    -276700.42            -54.67
+Gurugram     5239    -280221.90            -53.49
+Mumbai       8973    -110717.87            -12.34
+Bengaluru   10070     -47252.86             -4.69
+
+Q8. NIGHT REPEAT RATE
+Night customers: 8968
+Repeat night customers: 7687
+Night repeat rate %: 85.72
+
+Q9. REFUND RATE NIGHT VS DAY
+                  gmv  refunded_gmv  refund_rate_pct
+is_night                                            
+False     83063651.18    1503782.75             1.81
+True      13940154.26     378998.28             2.72
+
+Q10. DUPLICATE ROWS REMOVED
+Exact duplicates: 1133
+Additional repeated transaction copies: 2569
+Total duplicate copies removed: 3702
+
+Q11. RAW UTC TIMESTAMP ROWS
+Legacy POS rows: 102224
+
+Q12. EXPERIMENT GROUP ASSIGNMENT
+experiment_group
+free_delivery    21098
+control          20902
+Name: count, dtype: int64
+
+BUSINESS QUESTIONS COMPLETED

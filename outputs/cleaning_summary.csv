@@ -1,0 +1,10 @@
+,value
+raw_rows,340249
+exact_duplicates_removed,1133
+repeated_transaction_rows_removed,2569
+cleaned_transaction_rows,336547
+delivered_non_test_orders,316981
+refund_transactions,10005
+test_transactions,900
+remaining_duplicate_ids,0
+missing_timestamps,0

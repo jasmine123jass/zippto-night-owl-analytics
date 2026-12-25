@@ -1,0 +1,53 @@
+
+========== EXPERIMENT GROUP SUMMARY ==========
+                  assigned_users  ...      aov
+experiment_group                  ...         
+control                    20902  ...  474.543
+free_delivery              21098  ...  475.536
+
+[2 rows x 11 columns]
+
+========== EXPERIMENT LIFT ==========
+Night orders per assigned user lift: 14.85%
+Night conversion lift: 1.67%
+
+========== ORDER FREQUENCY SIGNIFICANCE ==========
+Mean difference: 0.09658
+95% CI: (0.06696, 0.12619)
+p-value: 0.000000
+
+========== CONVERSION SIGNIFICANCE ==========
+Free delivery conversion: 21.528%
+Control conversion: 21.175%
+Z-score: 0.8829
+p-value: 0.377279
+
+========== CITY RANDOMISATION CHECK ==========
+experiment_group  control  free_delivery
+city                                    
+Bengaluru            7119           7255
+Gurugram             3798           3729
+Hyderabad            3731           3727
+Mumbai               6254           6387
+Chi-square p-value: 0.492489
+
+========== WEEKLY EXPERIMENT TREND ==========
+ week experiment_group  night_orders  assigned_users  orders_per_user
+    1          control          1659           20902         0.079370
+    1    free_delivery          2287           21098         0.108399
+    2          control          1649           20902         0.078892
+    2    free_delivery          2117           21098         0.100341
+    3          control          1779           20902         0.085111
+    3    free_delivery          2012           21098         0.095364
+    4          control          1652           20902         0.079035
+    4    free_delivery          1908           21098         0.090435
+    5          control          1675           20902         0.080136
+    5    free_delivery          1863           21098         0.088302
+    6          control          1703           20902         0.081475
+    6    free_delivery          1934           21098         0.091667
+    7          control          1711           20902         0.081858
+    7    free_delivery          1856           21098         0.087970
+    8          control          1761           20902         0.084250
+    8    free_delivery          1777           21098         0.084226
+
+M4 EXPERIMENT ANALYSIS COMPLETED

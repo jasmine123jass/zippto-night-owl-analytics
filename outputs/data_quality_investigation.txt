@@ -1,0 +1,128 @@
+
+========== 1. SOURCE SYSTEM ==========
+source_system
+app           238025
+legacy_pos    102224
+Name: count, dtype: int64
+
+========== 2. ORDER STATUS ==========
+status
+DELIVERED    321328
+REFUNDED      10128
+CANCELLED      8793
+Name: count, dtype: int64
+
+========== 3. STATUS VS TEST ORDERS ==========
+is_test     False  True 
+status                  
+CANCELLED    8762     31
+DELIVERED  320442    886
+REFUNDED    10128      0
+
+========== 4. CITY SPELLINGS ==========
+city
+BLR           11501
+Bangalore     11578
+Bengaluru     80300
+Bombay        15687
+Gurgaon        9228
+Gurugram      42640
+Hyd            9035
+Hyderabad     42111
+Mumbai        72839
+bengaluru     11624
+gurugram       9088
+hyderabad      9041
+mumbai        15577
+Name: count, dtype: int64
+
+========== 5. DUPLICATE ORDER IDS ==========
+Duplicate rows: 1133
+Repeated order IDs: 3702
+Unique order IDs: 336547
+
+Duplicate order examples:
+order_id customer_id store_id rider_id       city           created_at source_system    status     gmv  discount  delivery_fee promo_code  promised_minutes  delivered_minutes  is_test
+O0043043     C014653   SGUR04  RGUR013   Gurugram  2026-08-21 16:59:37           app DELIVERED  406.46       0.0          15.0        NaN                10                8.0    False
+O0209206     C038424   SMUM02  RMUM003     Mumbai  2026-10-16 15:17:33           app DELIVERED  665.42      75.0          15.0     SAVE15                10                8.0    False
+O0120949     C024853   SBEN06  RBEN045  Bengaluru 2026-09-17T03:54:06Z    legacy_pos DELIVERED  450.92       0.0          15.0        NaN                10                8.0    False
+O0284371     C006606   SBEN00  RBEN005  Bangalore  2026-11-15 21:15:47           app DELIVERED  639.95      75.0          15.0     SAVE15                10               10.0    False
+O0325616     C041698   SMUM02  RMUM020     Mumbai  2026-11-22 00:48:45           app DELIVERED  565.83       0.0          25.0        NaN                15               17.0    False
+O0232023     C039201   SMUM05  RMUM031     Mumbai  2026-10-24 09:05:40           app DELIVERED  459.09       0.0          15.0        NaN                10                9.0    False
+O0120907     C024769   SMUM06  RMUM039     Mumbai  2026-09-18 16:25:03           app DELIVERED  618.73       0.0          15.0        NaN                10               11.0    False
+O0319942     C037298   SBEN02  RBEN048  Bangalore  2026-11-16 14:46:40           app DELIVERED  631.07      75.0          15.0     SAVE15                10                8.0    False
+O0078739     C011976   SBEN03  RBEN003  Bengaluru  2026-09-04 12:30:07           app DELIVERED  203.02       0.0          15.0        NaN                10                8.0    False
+O0243485     C014853   SBEN06  RBEN022 bengaluru  2026-10-30T10:56:45Z    legacy_pos DELIVERED 1103.20       0.0          15.0        NaN                10                4.0    False
+
+========== 6. REFUND RECORDS ==========
+Refund rows: 10128
+Negative GMV rows: 10128
+Refund GMV total: -3414789.1399999997
+
+Refund examples:
+  order_id customer_id store_id rider_id      city          created_at source_system   status     gmv  discount  delivery_fee promo_code  promised_minutes  delivered_minutes  is_test
+O0306630-R     C006894   SMUM00  RMUM035    Mumbai 2026-11-19 17:30:18           app REFUNDED -369.65       0.0           0.0        NaN                10                NaN    False
+O0191471-R     C035442   SMUM02  RMUM028    Mumbai 2026-10-07 08:55:34           app REFUNDED -348.86       0.0           0.0        NaN                15                NaN    False
+O0161157-R     C032232   SMUM00  RMUM024    Mumbai 2026-10-04 01:51:18           app REFUNDED -545.61       0.0           0.0        NaN                10                NaN    False
+O0243036-R     C013872   SBEN06  RBEN037 Bengaluru 2026-10-27 03:52:17           app REFUNDED -561.78       0.0           0.0        NaN                10                NaN    False
+O0020136-R     C003951   SBEN05  RBEN054 Bengaluru 2026-08-14 04:13:30           app REFUNDED -226.51       0.0           0.0        NaN                10                NaN    False
+
+========== 7. TIMESTAMP EXAMPLES ==========
+
+Source: legacy_pos
+['2026-08-24T13:17:47Z', '2026-11-18T16:38:54Z', '2026-10-21T12:39:11Z', '2026-11-19T03:49:39Z', '2026-10-11T09:56:18Z']
+
+Source: app
+['2026-11-10 18:02:19', '2026-09-22 07:25:16', '2026-08-04 12:01:43', '2026-08-09 14:55:58', '2026-09-22 22:56:50']
+
+========== 8. MISSING DELIVERY MINUTES ==========
+            count    size
+status                   
+CANCELLED       0    8793
+DELIVERED  321328  321328
+REFUNDED        0   10128
+
+========== 9. STORE NIGHT SETTINGS ==========
+           count  sum
+city                 
+Bengaluru      7    4
+Gurugram       7    4
+Hyderabad      7    4
+Mumbai         7    4
+
+========== 10. RIDER COSTS ==========
+ hour  rider_cost_per_order
+    0                  58.0
+    1                  58.0
+    2                  58.0
+    3                  58.0
+    4                  42.0
+    5                  42.0
+    6                  34.0
+    7                  34.0
+    8                  34.0
+    9                  34.0
+   10                  34.0
+   11                  34.0
+   12                  34.0
+   13                  34.0
+   14                  34.0
+   15                  34.0
+   16                  34.0
+   17                  34.0
+   18                  34.0
+   19                  34.0
+   20                  34.0
+   21                  34.0
+   22                  42.0
+   23                  42.0
+
+========== 11. COST SHEET ==========
+{
+    "gross_margin_on_goods": 0.22,
+    "packaging_cost_per_order": 7.0,
+    "night_store_cost_per_store_per_night_inr": 2300.0,
+    "notes": "Net revenue = 22% of (GMV - discount) + delivery fee. Night store cost applies to night-enabled stores for every night (00:00-04:00 IST) since launch, spread over that store-night's orders."
+}
+
+========== INSPECTION COMPLETED ==========
