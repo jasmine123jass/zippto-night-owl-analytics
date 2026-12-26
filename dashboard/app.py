@@ -1,11 +1,7 @@
-
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 from pathlib import Path
-
-
-# PAGE CONFIGURATION
 
 
 st.set_page_config(
@@ -18,13 +14,16 @@ st.title("ZIPPTO NIGHT OWL")
 st.subheader("Late-Night Order Profitability & Business Intelligence")
 st.caption("Data period: 28 September – 22 November 2026")
 
-# LOAD DATA
 
-
+# Locate the project folder so the dashboard can load its data
+# correctly, even when Streamlit is started from another directory.
 ROOT = Path(__file__).resolve().parent.parent
+
 
 @st.cache_data
 def load_data():
+    """Load order and experiment data and prepare them for analysis."""
+
     orders = pd.read_csv(
         ROOT / "data/processed/order_economics.csv"
     )
@@ -33,6 +32,8 @@ def load_data():
         ROOT / "data/processed/experiment_assignment.csv"
     )
 
+    # Convert timestamps to Indian Standard Time so that orders
+    # are grouped into the correct business hours.
     orders["created_at_ist"] = pd.to_datetime(
         orders["created_at_ist"], utc=True
     ).dt.tz_convert("Asia/Kolkata")
@@ -43,21 +44,25 @@ def load_data():
 
     orders["hour"] = orders["created_at_ist"].dt.hour
 
+    # Separate late-night orders from the rest of the day.
     orders["hour_type"] = orders["is_night"].map({
         True: "Night (12 AM–4 AM)",
         False: "Day (4 AM–12 AM)"
     })
 
+    # Compare actual delivery time with the promised delivery time.
     orders["on_time"] = (
         orders["delivered_minutes"]
         <= orders["promised_minutes"]
     )
 
+    # Assign each order to a week relative to the launch date.
     orders["week"] = (
         (orders["order_date_ist"] -
          pd.Timestamp("2026-09-28")).dt.days // 7 + 1
     )
 
+    # Add the experiment group assigned to each customer.
     orders = orders.merge(
         assignments[["customer_id", "experiment_group"]],
         on="customer_id",
@@ -69,9 +74,9 @@ def load_data():
 
 df = load_data()
 
-# SIDEBAR FILTERS
 
-
+# Collect filter selections in the sidebar so users can explore
+# performance across different cities, periods and customer groups.
 st.sidebar.title("Dashboard Filters")
 
 cities = sorted(df["city"].dropna().unique())
@@ -122,9 +127,9 @@ selected_dates = st.sidebar.date_input(
     min_value=min_date,
     max_value=max_date
 )
-# APPLY FILTERS
 
 
+# Apply all selected filters before calculating the dashboard metrics.
 filtered = df[
     df["city"].isin(selected_cities)
     & df["week"].isin(selected_weeks)
@@ -149,13 +154,14 @@ if len(selected_dates) == 2:
         )
     ]
 
+# Avoid calculating metrics or displaying charts when no records
+# match the selected filters.
 if filtered.empty:
     st.warning("No orders found for the selected filters.")
     st.stop()
 
-# KPI CALCULATIONS
 
-
+# Calculate the main business indicators using the filtered orders.
 total_orders = filtered["order_id"].nunique()
 
 total_gmv = filtered["gmv"].sum()
@@ -176,6 +182,8 @@ margin_per_order = (
 
 on_time_pct = filtered["on_time"].mean() * 100
 
+# A customer is counted as a repeat customer when they have
+# placed at least two distinct orders in the selected data.
 customer_orders = filtered.groupby(
     "customer_id"
 )["order_id"].nunique()
@@ -186,8 +194,9 @@ repeat_rate = (
     if len(customer_orders) else 0
 )
 
-# KPI DISPLAY
 
+# Present the most important business metrics at the top
+# so that users can understand the overall performance quickly.
 st.markdown("## Business Performance Overview")
 
 c1, c2, c3 = st.columns(3)
@@ -220,8 +229,9 @@ st.metric(
 
 st.divider()
 
-# NIGHT VS DAY ANALYSIS
 
+# Compare night and daytime activity to understand whether
+# late-night demand generates a different financial outcome.
 st.markdown("## 1. Night vs Day Performance")
 
 comparison = filtered.groupby("hour_type").agg(
@@ -269,8 +279,8 @@ st.dataframe(
 st.divider()
 
 
-# CITY PROFITABILITY
-
+# Break down profitability by city to identify where
+# late-night operations perform well and where they need attention.
 st.markdown("## 2. City-wise Profitability")
 
 city_data = filtered.groupby("city").agg(
@@ -318,9 +328,9 @@ st.dataframe(
 
 st.divider()
 
-# WEEKLY TREND
 
-
+# Track order volume and contribution margin week by week
+# to identify changes in demand and financial performance.
 st.markdown("## 3. Weekly Order Trends")
 
 weekly = filtered.groupby(
@@ -356,8 +366,9 @@ st.plotly_chart(fig, use_container_width=True)
 
 st.divider()
 
-# HOURLY ANALYSIS
 
+# Examine individual hours to find periods with high order
+# activity or weaker average contribution margins.
 st.markdown("## 4. Hourly Order Analysis")
 
 hourly = filtered.groupby("hour").agg(
@@ -389,8 +400,9 @@ st.plotly_chart(fig, use_container_width=True)
 
 st.divider()
 
-# EXPERIMENT ANALYSIS
 
+# Review the free-delivery experiment using the orders
+# available under the current dashboard filters.
 st.markdown("## 5. Free Delivery Experiment")
 
 experiment = filtered.groupby(
@@ -428,16 +440,18 @@ st.dataframe(
 )
 
 st.info(
-    "Note: This experiment panel uses customers who placed "
-    "orders in the filtered dataset. For causal experiment "
-    "comparisons, use the full assigned-customer population, "
-    "including customers with zero orders, as in M4."
+    "This panel describes customers who placed orders in the "
+    "filtered dataset. It does not represent the full experiment "
+    "population. A proper causal comparison must include every "
+    "assigned customer, including those with zero orders. "
+    "The M4 experiment analysis uses that full population."
 )
 
 st.divider()
 
-# ORDER EXPLORER
 
+# Allow users to inspect individual transactions and investigate
+# specific orders or customer activity.
 st.markdown("## 6. Order-Level Explorer")
 
 search = st.text_input(
@@ -477,6 +491,8 @@ st.dataframe(
     hide_index=True
 )
 
+# Make the currently filtered order records available for
+# further analysis outside the dashboard.
 csv = explorer.to_csv(index=False).encode("utf-8")
 
 st.download_button(

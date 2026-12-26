@@ -1,14 +1,17 @@
-
 import pandas as pd
 import numpy as np
 from pathlib import Path
 from scipy import stats
 
-# 1. LOAD DATA
+# Load the experiment assignments, customer details, and order-level
+# profitability data needed for the analysis.
 
 assignments = pd.read_csv("data/raw/experiment_assignment.csv")
 customers = pd.read_csv("data/raw/customers.csv")
 economics = pd.read_csv("data/processed/order_economics.csv")
+
+# Convert order timestamps to Indian Standard Time so that night orders
+# are classified using the correct local business hours.
 
 economics["created_at_ist"] = pd.to_datetime(
     economics["created_at_ist"], utc=True
@@ -16,15 +19,17 @@ economics["created_at_ist"] = pd.to_datetime(
 
 launch = pd.Timestamp("2026-09-28", tz="Asia/Kolkata")
 
-# 2. FILTER NIGHT ORDERS SINCE LAUNCH
+# Keep only orders placed during the experiment period's night window.
+# Here, night hours are defined as midnight to 3:59 AM.
 
 night = economics[
     (economics["created_at_ist"] >= launch)
     & (economics["created_at_ist"].dt.hour.between(0, 3))
 ].copy()
 
-# 3. CREATE CUSTOMER-LEVEL EXPERIMENT DATA
-# Include users with ZERO night orders
+# Build one record per assigned customer. Keeping customers with no night
+# orders is important because excluding them would distort the experiment
+# results and make the groups difficult to compare.
 
 customer_data = assignments.merge(
     customers[["customer_id", "city"]],
@@ -32,11 +37,16 @@ customer_data = assignments.merge(
     how="left"
 )
 
+# Summarise each customer's night-time activity and financial contribution.
+
 customer_orders = night.groupby("customer_id").agg(
     night_orders=("order_id", "count"),
     night_gmv=("gmv", "sum"),
     night_margin=("order_contribution_margin", "sum")
 ).reset_index()
+
+# Attach the order summaries to the full assignment list.
+# Customers who did not place any night orders receive zero values.
 
 customer_data = customer_data.merge(
     customer_orders,
@@ -49,11 +59,14 @@ customer_data[["night_orders", "night_gmv", "night_margin"]] = (
     .fillna(0)
 )
 
+# Mark whether each assigned customer placed at least one night order.
+
 customer_data["converted"] = (
     customer_data["night_orders"] > 0
 ).astype(int)
 
-# 4. EXPERIMENT SUMMARY
+# Compare the two experiment groups using customer activity,
+# order volume, GMV, and contribution margin.
 
 summary = customer_data.groupby("experiment_group").agg(
     assigned_users=("customer_id", "nunique"),
@@ -65,6 +78,9 @@ summary = customer_data.groupby("experiment_group").agg(
     avg_gmv_per_user=("night_gmv", "mean"),
     avg_margin_per_user=("night_margin", "mean")
 )
+
+# Calculate conversion, ordering frequency among converters,
+# and average order value for each group.
 
 summary["conversion_pct"] = (
     summary["converted_users"] / summary["assigned_users"] * 100
@@ -81,7 +97,8 @@ summary["aov"] = (
 print("\n========== EXPERIMENT GROUP SUMMARY ==========")
 print(summary.round(3))
 
-# 5. LIFT CALCULATION
+# Measure the percentage change in ordering frequency and conversion
+# between the free-delivery group and the control group.
 
 treatment = summary.loc["free_delivery"]
 control = summary.loc["control"]
@@ -100,8 +117,9 @@ print("\n========== EXPERIMENT LIFT ==========")
 print(f"Night orders per assigned user lift: {order_lift:.2f}%")
 print(f"Night conversion lift: {conversion_lift:.2f}%")
 
-# 6. STATISTICAL SIGNIFICANCE: ORDER FREQUENCY
-# Welch's independent two-sample t-test
+# Check whether the difference in average night orders per assigned
+# customer is statistically meaningful using Welch's t-test.
+# This test does not assume equal variance between the groups.
 
 free_users = customer_data.loc[
     customer_data["experiment_group"] == "free_delivery",
@@ -119,7 +137,9 @@ test = stats.ttest_ind(
     equal_var=False
 )
 
-# Welch confidence interval for difference in means
+# Calculate the difference in average orders and its 95% confidence
+# interval using the Welch-Satterthwaite degrees of freedom.
+
 difference = free_users.mean() - control_users.mean()
 
 v1 = free_users.var(ddof=1) / len(free_users)
@@ -142,7 +162,8 @@ print(f"Mean difference: {difference:.5f}")
 print(f"95% CI: ({ci_low:.5f}, {ci_high:.5f})")
 print(f"p-value: {test.pvalue:.6f}")
 
-# 7. CONVERSION SIGNIFICANCE: TWO-PROPORTION Z TEST
+# Test whether the difference in night-order conversion rates
+# between the two groups is statistically significant.
 
 n_t = int(treatment["assigned_users"])
 n_c = int(control["assigned_users"])
@@ -152,6 +173,9 @@ x_c = int(control["converted_users"])
 
 p_t = x_t / n_t
 p_c = x_c / n_c
+
+# Use the pooled conversion rate to calculate the standard error
+# for the two-proportion z-test.
 
 pooled = (x_t + x_c) / (n_t + n_c)
 
@@ -168,7 +192,8 @@ print(f"Control conversion: {p_c*100:.3f}%")
 print(f"Z-score: {z_score:.4f}")
 print(f"p-value: {p_value_conversion:.6f}")
 
-# 8. RANDOMISATION BALANCE CHECK: CITY
+# Check whether customers from different cities were distributed
+# reasonably evenly across the experiment groups.
 
 city_table = pd.crosstab(
     customer_data["city"],
@@ -181,12 +206,16 @@ print("\n========== CITY RANDOMISATION CHECK ==========")
 print(city_table)
 print(f"Chi-square p-value: {city_p:.6f}")
 
-# 9. WEEKLY NOVELTY / TREND CHECK
+# Track night-order activity week by week to see whether the
+# treatment effect remains consistent or changes over time.
 
 night["week"] = (
     (night["created_at_ist"].dt.date - launch.date())
     .apply(lambda x: x.days // 7 + 1)
 )
+
+# Connect each night order to its assigned experiment group
+# and calculate the weekly order volume.
 
 weekly_orders = (
     night.merge(
@@ -198,6 +227,9 @@ weekly_orders = (
     .agg(night_orders=("order_id", "count"))
     .reset_index()
 )
+
+# Use the original assigned customer count as the denominator
+# so weekly order frequency is comparable across groups.
 
 weekly_users = assignments.groupby(
     "experiment_group"
@@ -215,7 +247,8 @@ weekly_orders["orders_per_user"] = (
 print("\n========== WEEKLY EXPERIMENT TREND ==========")
 print(weekly_orders.to_string(index=False))
 
-# 10. SAVE OUTPUTS
+# Save the customer-level results, group summary, and weekly trend
+# so they can be reused in the report and dashboard.
 
 Path("outputs").mkdir(exist_ok=True)
 

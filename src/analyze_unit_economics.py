@@ -1,10 +1,10 @@
-
 import pandas as pd
 import json
 from pathlib import Path
 
-# 1. LOAD CLEANED DATA
 
+# Load the cleaned orders along with the refund, store and rider
+# cost information needed to calculate order-level profitability.
 orders = pd.read_csv("data/processed/delivered_orders.csv")
 refunds = pd.read_csv("data/processed/refunds.csv")
 stores = pd.read_csv("data/raw/stores.csv")
@@ -13,7 +13,9 @@ rider_costs = pd.read_csv("data/raw/cost_rider_by_hour.csv")
 with open("data/raw/cost_sheet.json") as f:
     cost_sheet = json.load(f)
 
-# Restore timezone-aware timestamps
+
+# Convert timestamps back to IST so that order dates and hourly
+# calculations follow the business's local operating time.
 orders["created_at_ist"] = pd.to_datetime(
     orders["created_at_ist"], utc=True
 ).dt.tz_convert("Asia/Kolkata")
@@ -21,16 +23,18 @@ orders["created_at_ist"] = pd.to_datetime(
 orders["order_date"] = orders["created_at_ist"].dt.date
 orders["hour"] = orders["created_at_ist"].dt.hour
 
-# 2. KEEP ORDERS SINCE LAUNCH
 
+# The profitability study starts from the official launch date.
+# Earlier transactions are excluded from the analysis.
 launch_date = pd.Timestamp("2026-09-28").date()
 
 orders = orders[
     orders["order_date"] >= launch_date
 ].copy()
 
-# 3. LINK REFUNDS TO ORIGINAL ORDERS
 
+# Refunds are recorded separately, so connect them to their
+# original orders before calculating the actual revenue earned.
 refunds["refund_amount"] = refunds["gmv"].abs()
 
 refund_summary = (
@@ -49,11 +53,12 @@ orders = orders.merge(
     how="left"
 )
 
+# Orders without a linked refund should contribute zero refunded GMV.
 orders["refunded_gmv"] = orders["refunded_gmv"].fillna(0)
 
 
-# 4. CALCULATE REVENUE AND ORDER COSTS
-
+# Estimate the revenue retained from each order after discounts
+# and refunds, then account for the delivery fee.
 gross_margin = cost_sheet["gross_margin_on_goods"]
 packaging_cost = cost_sheet["packaging_cost_per_order"]
 night_store_cost = cost_sheet[
@@ -70,6 +75,8 @@ orders["net_revenue"] = (
     + orders["delivery_fee"]
 )
 
+# Rider expenses vary by hour, so match each order with the
+# corresponding hourly cost from the rider cost sheet.
 orders = orders.merge(
     rider_costs,
     left_on="hour",
@@ -77,20 +84,22 @@ orders = orders.merge(
     how="left"
 )
 
+# Stop the calculation if an order does not have a matching
+# rider cost, rather than silently understating its expenses.
 if orders["rider_cost_per_order"].isna().any():
     raise ValueError("Missing rider cost for an order hour.")
 
 orders["packaging_cost"] = packaging_cost
 
 
-# 5. IDENTIFY NIGHT ORDERS
-
+# The business defines its night operating window as midnight
+# to 4 AM, so hours 0 through 3 are treated as night orders.
 orders["is_night"] = orders["hour"].between(0, 3)
 
 
-# 6. CALCULATE STORE-NIGHT COSTS
-
-
+# Only night-enabled stores incur the additional fixed operating
+# cost. Create a store-by-date record to account for every night,
+# including nights when a store receives no orders.
 stores["night_enabled"] = (
     stores["night_enabled"].astype(str).str.lower()
     .map({"true": True, "false": False})
@@ -103,8 +112,6 @@ night_stores = stores[
     stores["night_enabled"]
 ].copy()
 
-# Generate every calendar night from launch
-# through the final date in the dataset.
 last_date = orders["order_date"].max()
 
 all_nights = pd.date_range(
@@ -113,12 +120,15 @@ all_nights = pd.date_range(
     freq="D"
 ).date
 
+# Build the complete list of store-night combinations.
+# This prevents stores with zero night orders from disappearing
+# from the fixed-cost calculation.
 store_nights = pd.MultiIndex.from_product(
     [night_stores["store_id"], all_nights],
     names=["store_id", "order_date"]
 ).to_frame(index=False)
 
-# Count delivered night orders per store per night
+# Count the night orders handled by each store on each date.
 night_orders = orders[
     orders["is_night"]
 ].groupby(
@@ -135,12 +145,17 @@ store_nights["night_order_count"] = (
     store_nights["night_order_count"].fillna(0).astype(int)
 )
 
+# Each night-enabled store has a fixed operating expense,
+# regardless of how many orders it receives.
 store_nights["store_night_cost"] = night_store_cost
 
 store_nights["allocated_cost_per_order"] = 0.0
 
 active_mask = store_nights["night_order_count"] > 0
 
+# Spread the fixed store expense across the orders received
+# on active nights. Keep zero-order nights separate because
+# there are no orders against which their costs can be allocated.
 store_nights.loc[
     active_mask, "allocated_cost_per_order"
 ] = (
@@ -154,9 +169,9 @@ store_nights.loc[
     ~active_mask, "unallocated_idle_cost"
 ] = night_store_cost
 
-# 7. ATTACH STORE COST TO EACH NIGHT ORDER
 
-
+# Bring the store-level allocation back to individual orders.
+# Daytime orders do not carry the additional night store expense.
 allocation = store_nights[
     ["store_id", "order_date", "allocated_cost_per_order"]
 ]
@@ -176,9 +191,9 @@ orders["allocated_night_store_cost"] = (
     .where(orders["is_night"], 0)
 )
 
-# 8. CALCULATE CONTRIBUTION MARGIN
 
-
+# Calculate the contribution margin for each order by subtracting
+# rider, packaging and allocated night store expenses from revenue.
 orders["order_contribution_margin"] = (
     orders["net_revenue"]
     - orders["rider_cost_per_order"]
@@ -186,8 +201,9 @@ orders["order_contribution_margin"] = (
     - orders["allocated_night_store_cost"]
 )
 
-# 9. CREATE HOUR BANDS
 
+# Group hours into broader time periods to make city-level
+# profitability comparisons easier to interpret.
 orders["hour_band"] = pd.cut(
     orders["hour"],
     bins=[-1, 3, 7, 11, 15, 19, 23],
@@ -201,8 +217,9 @@ orders["hour_band"] = pd.cut(
     ]
 )
 
-# 10. CITY AND HOUR BAND ANALYSIS
 
+# Summarise order volume, revenue and costs for each city
+# and time period to understand where margins are strongest.
 analysis = orders.groupby(
     ["city", "hour_band"],
     observed=True
@@ -218,7 +235,10 @@ analysis = orders.groupby(
     allocated_margin=("order_contribution_margin", "sum")
 ).reset_index()
 
-# Add idle store-night cost to the night band.
+
+# Store expenses from nights without orders are not included in
+# order-level margins. Calculate them separately to show the
+# additional cost of keeping stores operational during idle nights.
 idle_cost = (
     store_nights.groupby("order_date")[
         "unallocated_idle_cost"
@@ -229,7 +249,8 @@ night_city_orders = orders[
     orders["is_night"]
 ].groupby("city").size()
 
-# Attribute idle store costs to the relevant city.
+# Identify the city associated with each night-enabled store
+# so idle operating expenses can be reported at city level.
 store_city = night_stores[["store_id", "city"]]
 
 idle_by_city = store_nights.merge(
@@ -252,6 +273,8 @@ for city, amount in idle_by_city.items():
     )
     analysis.loc[mask, "idle_store_cost"] = amount
 
+# Show profitability after accounting for both allocated
+# store expenses and the cost of idle store-nights.
 analysis["fully_loaded_margin"] = (
     analysis["allocated_margin"] - analysis["idle_store_cost"]
 )
@@ -264,14 +287,16 @@ analysis["fully_loaded_margin_per_order"] = (
     analysis["fully_loaded_margin"] / analysis["orders"]
 )
 
-# 11. STORE-NIGHT AUDIT
 
+# Summarise how many store-nights were active and how many
+# generated fixed operating costs without receiving orders.
 total_store_cost = store_nights["store_night_cost"].sum()
 active_store_nights = int(active_mask.sum())
 zero_order_store_nights = int((~active_mask).sum())
 
-# 12. SAVE OUTPUTS
 
+# Save the order-level calculations and summary tables so they
+# can be reused by the dashboard and the final analysis report.
 Path("outputs").mkdir(exist_ok=True)
 
 orders.to_csv(
@@ -289,8 +314,9 @@ store_nights.to_csv(
     index=False
 )
 
-# 13. PRINT RESULTS
 
+# Print the key results to make it easier to review the analysis
+# and verify the generated files after running the script.
 print("\n========== ANALYSIS PERIOD ==========")
 print("Launch date:", launch_date)
 print("Last order date:", last_date)

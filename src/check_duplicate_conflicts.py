@@ -1,4 +1,3 @@
-
 import pandas as pd
 
 orders = pd.read_csv("data/raw/orders.csv")

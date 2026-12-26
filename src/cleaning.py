@@ -1,20 +1,19 @@
-
 import pandas as pd
 from pathlib import Path
 
 
-# 1. LOAD RAW DATA
-
-
+# Start with the original transaction file and record its size.
+# This gives us a baseline for measuring how much data is removed
+# during the cleaning process.
 orders = pd.read_csv("data/raw/orders.csv")
 
 raw_count = len(orders)
 
 print("RAW ROWS:", raw_count)
 
-# 2. REMOVE EXACT DUPLICATE ROWS
 
-
+# Remove exact copies of transaction rows before checking for
+# repeated order IDs. This avoids counting identical records twice.
 exact_duplicates = orders.duplicated().sum()
 
 orders = orders.drop_duplicates().copy()
@@ -22,12 +21,9 @@ orders = orders.drop_duplicates().copy()
 print("EXACT DUPLICATES REMOVED:", exact_duplicates)
 
 
-# 3. SELECT ONE RECORD PER TRANSACTION
-
-
-# Prefer app when the same transaction exists
-# in both app and legacy_pos.
-
+# Some transactions appear in both the app and legacy POS systems.
+# Keep one record per order, giving preference to the app version
+# when the same transaction is available from both sources.
 orders["source_priority"] = orders["source_system"].map({
     "app": 0,
     "legacy_pos": 1
@@ -49,9 +45,9 @@ print("REPEATED TRANSACTION ROWS REMOVED:", repeated_ids)
 orders = orders.drop(columns=["source_priority"])
 
 
-# 4. STANDARDIZE CITY NAMES
-
-
+# City names are not always recorded consistently across systems.
+# Standardise common abbreviations and spelling variations so
+# that the same city is not split into multiple categories.
 city_mapping = {
     "blr": "Bengaluru",
     "bangalore": "Bengaluru",
@@ -72,6 +68,8 @@ orders["city"] = (
     .map(city_mapping)
 )
 
+# Flag any city value that was not covered by the mapping.
+# This prevents unexpected locations from entering the analysis.
 if orders["city"].isna().any():
     raise ValueError("Unknown city names found. Check city mapping.")
 
@@ -79,12 +77,9 @@ print("\nSTANDARDIZED CITIES:")
 print(orders["city"].value_counts())
 
 
-
-# 5. CONVERT TIMESTAMPS TO IST
-
-
-# Convert both sources into timezone-aware IST timestamps.
-
+# The two source systems use different timestamp conventions.
+# Convert both into IST before calculating order dates and
+# identifying late-night transactions.
 orders["created_at_ist"] = pd.Series(
     pd.NaT,
     index=orders.index,
@@ -94,7 +89,8 @@ orders["created_at_ist"] = pd.Series(
 legacy_mask = orders["source_system"] == "legacy_pos"
 app_mask = orders["source_system"] == "app"
 
-# Legacy POS timestamps are UTC
+# Legacy POS timestamps are stored in UTC, so convert them
+# to Indian Standard Time.
 legacy_utc = pd.to_datetime(
     orders.loc[legacy_mask, "created_at"],
     utc=True,
@@ -105,7 +101,8 @@ orders.loc[legacy_mask, "created_at_ist"] = (
     legacy_utc.dt.tz_convert("Asia/Kolkata")
 )
 
-# App timestamps are already IST
+# App timestamps already represent IST. Localise them without
+# applying another timezone conversion.
 app_ist = pd.to_datetime(
     orders.loc[app_mask, "created_at"],
     errors="coerce"
@@ -113,19 +110,21 @@ app_ist = pd.to_datetime(
 
 orders.loc[app_mask, "created_at_ist"] = app_ist
 
+# Every transaction needs a valid timestamp for the time-based
+# analysis, so stop if any conversion was unsuccessful.
 if orders["created_at_ist"].isna().any():
     raise ValueError("Some timestamps could not be converted.")
 
 print("\nTIMESTAMP CONVERSION COMPLETED")
 
 
-# 6. CREATE ANALYSIS FLAGS
-
-
+# Standardise transaction status values and create useful flags
+# for identifying test orders, night orders and post-launch activity.
 orders["status"] = orders["status"].str.upper().str.strip()
 
 orders["is_test"] = orders["is_test"].astype(bool)
 
+# The analysis defines the night period as midnight to 4 AM.
 orders["is_night"] = (
     orders["created_at_ist"].dt.hour.isin([0, 1, 2, 3])
 )
@@ -143,7 +142,8 @@ orders["since_launch"] = (
     orders["created_at_ist"] >= launch_date
 )
 
-# Link refund transactions to original order IDs
+# Refund records use a separate transaction ID. Remove the refund
+# suffix to identify the original order they belong to.
 orders["parent_order_id"] = orders["order_id"].str.replace(
     r"-R$",
     "",
@@ -151,12 +151,9 @@ orders["parent_order_id"] = orders["order_id"].str.replace(
 )
 
 
-# 7. SEPARATE BUSINESS DATA
-
-
-# Keep all cleaned records in the main file.
-# Use delivered, non-test records for order analysis.
-
+# Keep the complete cleaned transaction history, but create
+# separate datasets for delivered orders and refund records.
+# Test transactions are excluded from both business datasets.
 delivered = orders[
     (orders["status"] == "DELIVERED") &
     (~orders["is_test"])
@@ -168,9 +165,8 @@ refunds = orders[
 ].copy()
 
 
-# 8. SAVE CLEANED DATASETS
-
-
+# Create the output directories if they do not already exist.
+# This makes the script easier to run on a fresh project setup.
 Path("data/processed").mkdir(
     parents=True,
     exist_ok=True
@@ -181,6 +177,8 @@ Path("outputs").mkdir(
     exist_ok=True
 )
 
+# Store the cleaned transaction history and the two separate
+# datasets used by the profitability analysis.
 orders.to_csv(
     "data/processed/cleaned_transactions.csv",
     index=False
@@ -197,9 +195,8 @@ refunds.to_csv(
 )
 
 
-# 9. CLEANING SUMMARY
-
-
+# Summarise the cleaning results so that the original row count
+# can be compared with the records remaining after each step.
 summary = {
     "raw_rows": raw_count,
     "exact_duplicates_removed": int(exact_duplicates),
@@ -217,6 +214,8 @@ print("\n========== CLEANING SUMMARY ==========")
 for key, value in summary.items():
     print(f"{key}: {value}")
 
+# Keep a separate summary file for reporting and data-quality
+# checks without needing to run the entire cleaning process again.
 pd.Series(summary).to_csv(
     "outputs/cleaning_summary.csv",
     header=["value"]
